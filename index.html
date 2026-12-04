@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#0B0F1A">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Color Odds">
+<title>Color Odds</title>
+<link rel="manifest" href="manifest.json">
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+  :root{--red:#FF3B3B;--blue:#3B82F6;--green:#00E676;--yellow:#FACC15;--white:#F5F5F5;--pink:#EC4899;--bg:#0B0F1A;--panel:#121826;}
+  *{-webkit-tap-highlight-color:transparent;}
+  body{background:var(--bg);color:#E5E7EB;font-family:system-ui,sans-serif;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom);}
+  .panel{background:var(--panel);border:1px solid rgba(255,255,255,.07);border-radius:1rem;}
+  .btn{transition:.15s;}
+  .btn:active{transform:scale(.94);}
+  .bar{height:8px;border-radius:9999px;transition:width .4s ease;}
+  .fade{animation:fade .35s ease;}
+  @keyframes fade{from{opacity:0;transform:translateY(6px);}to{opacity:1;transform:none;}}
+  .tabbtn{padding:.5rem 1rem;font-size:.75rem;border-radius:.5rem;transition:.15s;}
+  .tabbtn.active{background:rgba(34,211,238,.15);color:#22D3EE;}
+  canvas{max-height:280px;}
+</style>
+</head>
+<body class="min-h-screen pb-24">
+
+<div class="max-w-xl mx-auto px-4 py-5">
+
+  <div class="flex items-center justify-between mb-4">
+    <h1 class="text-2xl font-black">🎨 Color Odds</h1>
+    <button id="installBtn" onclick="installApp()" class="hidden px-3 py-1.5 rounded-lg bg-cyan-500/20 text-cyan-300 text-xs border border-cyan-500/30">📲 Install</button>
+  </div>
+
+  <!-- RECORD BUTTONS -->
+  <div class="panel p-3 mb-4">
+    <div class="text-[10px] uppercase tracking-wider text-white/40 mb-2 text-center">Tap the color that just appeared</div>
+    <div class="grid grid-cols-3 gap-2" id="recordGrid"></div>
+    <button onclick="undo()" class="w-full mt-3 text-xs text-white/50 hover:text-white py-2">↶ Undo last</button>
+  </div>
+
+  <!-- TABS -->
+  <div class="flex gap-1 mb-3 bg-white/5 p-1 rounded-xl">
+    <button class="tabbtn active flex-1" data-tab="odds" onclick="setTab('odds')">Odds</button>
+    <button class="tabbtn flex-1" data-tab="charts" onclick="setTab('charts')">📊 Charts</button>
+    <button class="tabbtn flex-1" data-tab="history" onclick="setTab('history')">History</button>
+  </div>
+
+  <!-- ===== TAB: ODDS ===== -->
+  <div id="tab-odds">
+    <div class="flex items-center justify-between mb-3 px-1">
+      <div class="text-xs text-white/50">Analyze last:</div>
+      <div class="flex gap-1">
+        <button onclick="setWindow(50)" data-w="50" class="wbtn px-3 py-1 rounded-lg text-xs border border-white/10">50</button>
+        <button onclick="setWindow(100)" data-w="100" class="wbtn px-3 py-1 rounded-lg text-xs border border-white/10 bg-white/10">100</button>
+        <button onclick="setWindow(200)" data-w="200" class="wbtn px-3 py-1 rounded-lg text-xs border border-white/10">200</button>
+        <button onclick="setWindow(999)" data-w="999" class="wbtn px-3 py-1 rounded-lg text-xs border border-white/10">All</button>
+      </div>
+    </div>
+
+    <div class="panel p-4 mb-4 fade">
+      <div class="flex justify-between items-start mb-2">
+        <div>
+          <div class="text-[10px] uppercase tracking-wider text-white/40">AI Top Pick</div>
+          <div id="topPick" class="text-xl font-black">—</div>
+        </div>
+        <div class="text-right">
+          <div class="text-[10px] uppercase tracking-wider text-white/40">Confidence</div>
+          <span id="conf" class="inline-block mt-1 px-2 py-0.5 rounded-full text-[10px] font-bold">—</span>
+        </div>
+      </div>
+      <div id="explain" class="text-xs text-white/60 leading-relaxed"></div>
+    </div>
+
+    <div class="panel p-4 mb-4">
+      <div class="text-[10px] uppercase tracking-wider text-white/40 mb-3">Probability estimates</div>
+      <div id="list" class="space-y-3"></div>
+    </div>
+
+    <div class="grid grid-cols-3 gap-2 mb-4">
+      <div class="panel p-3 text-center">
+        <div class="text-[10px] text-white/40 uppercase">Rounds</div>
+        <div id="roundCount" class="text-lg font-black">0</div>
+      </div>
+      <div class="panel p-3 text-center">
+        <div class="text-[10px] text-white/40 uppercase">Most freq</div>
+        <div id="mostFreq" class="text-sm font-black mt-1">—</div>
+      </div>
+      <div class="panel p-3 text-center">
+        <div class="text-[10px] text-white/40 uppercase">Longest gap</div>
+        <div id="longestGap" class="text-sm font-black mt-1">—</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== TAB: CHARTS ===== -->
+  <div id="tab-charts" class="hidden space-y-4">
+    <div class="panel p-4">
+      <div class="text-[10px] uppercase tracking-wider text-white/40 mb-3">Probability by color</div>
+      <canvas id="barChart"></canvas>
+    </div>
+    <div class="panel p-4">
+      <div class="text-[10px] uppercase tracking-wider text-white/40 mb-3">Distribution (last N rounds)</div>
+      <canvas id="pieChart"></canvas>
+    </div>
+    <div class="panel p-4">
+      <div class="text-[10px] uppercase tracking-wider text-white/40 mb-3">Trend — last 30 rounds</div>
+      <canvas id="lineChart"></canvas>
+    </div>
+  </div>
+
+  <!-- ===== TAB: HISTORY ===== -->
+  <div id="tab-history" class="hidden">
+    <div class="panel p-4">
+      <div class="flex justify-between items-center mb-3">
+        <div class="text-[10px] uppercase tracking-wider text-white/40">Recent results (newest right)</div>
+        <button onclick="clearAll()" class="text-[10px] text-red-400/70 hover:text-red-400">Clear all</button>
+      </div>
+      <div id="history" class="flex flex-wrap gap-1.5"></div>
+    </div>
+  </div>
+
+  <p class="text-[10px] text-center text-white/30 leading-relaxed mt-4 px-2">
+    ⚠️ Based on past patterns only. Each color's fair chance is 16.67%. No outcome is guaranteed.
+    For entertainment/informational use only.
+  </p>
+</div>
+
+<script>
+const COLORS = [
+  {key:'red',name:'Red',hex:'#FF3B3B',emoji:'🔴'},
+  {key:'blue',name:'Blue',hex:'#3B82F6',emoji:'🔵'},
+  {key:'green',name:'Green',hex:'#00E676',emoji:'🟢'},
+  {key:'yellow',name:'Yellow',hex:'#FACC15',emoji:'🟡'},
+  {key:'white',name:'White',hex:'#F5F5F5',emoji:'⚪'},
+  {key:'pink',name:'Pink',hex:'#EC4899',emoji:'🩷'},
+];
+const CMAP = Object.fromEntries(COLORS.map(c=>[c.key,c]));
+const KEYS = COLORS.map(c=>c.key);
+const BASE = 100/6;
+
+let history = JSON.parse(localStorage.getItem('colorHistory')||'[]');
+let windowSize = 100;
+let charts = { bar:null, pie:null, line:null };
+
+/* ---- RECORD GRID ---- */
+function buildGrid(){
+  document.getElementById('recordGrid').innerHTML = COLORS.map(c=>`
+    <button class="btn rounded-xl py-3 font-bold text-sm"
+      style="background:${c.hex}22;border:2px solid ${c.hex}55;color:${c.hex}"
+      onclick="record('${c.key}')">
+      <div class="text-xl">${c.emoji}</div>
+      <div class="text-[10px] mt-0.5">${c.name}</div>
+    </button>`).join('');
+}
+
+function record(k){
+  history.push(k);
+  save(); analyze();
+}
+function undo(){ if(history.length){ history.pop(); save(); analyze(); } }
+function clearAll(){ if(confirm('Clear all history?')){ history=[]; save(); analyze(); } }
+function save(){ localStorage.setItem('colorHistory', JSON.stringify(history)); }
+
+function setWindow(w){
+  windowSize = w;
+  document.querySelectorAll('.wbtn').forEach(b=>{
+    b.classList.toggle('bg-white/10', Number(b.dataset.w)===w);
+  });
+  analyze();
+}
+
+function setTab(t){
+  document.querySelectorAll('.tabbtn').forEach(b=>b.classList.toggle('active', b.dataset.tab===t));
+  ['odds','charts','history'].forEach(x=>{
+    document.getElementById('tab-'+x).classList.toggle('hidden', x!==t);
+  });
+  if(t==='charts') renderCharts();
+}
+
+/* ---- ANALYZER ---- */
+function calculate(h, N){
+  const slice = h.slice(-N);
+  const total = slice.length || 1;
+  const stats = {};
+  for(const c of KEYS){
+    const appearances = slice.filter(r=>r===c).length;
+    const frequency = (appearances/total)*100;
+    let gap = slice.length;
+    for(let i=slice.length-1;i>=0;i--){ if(slice[i]===c){ gap=slice.length-1-i; break; } }
+    let streak = 0;
+    for(let i=slice.length-1;i>=0;i--){ if(slice[i]===c) streak++; else break; }
+    stats[c] = { appearances, frequency, gap, streak };
+  }
+  const maxGap = Math.max(...KEYS.map(c=>stats[c].gap)) || 1;
+  const maxStreak = Math.max(...KEYS.map(c=>stats[c].streak)) || 1;
+  for(const c of KEYS){
+    const s = stats[c];
+    s.score = (s.frequency*0.6) + ((s.gap/maxGap)*100*0.2) + ((s.streak/maxStreak)*100*0.2);
+  }
+  const sum = KEYS.reduce((a,c)=>a+stats[c].score, 0) || 1;
+  for(const c of KEYS){
+    stats[c].prob = +(stats[c].score / sum * 100).toFixed(1);
+    stats[c].label = stats[c].frequency > BASE+2 ? '🔥' :
+                     stats[c].frequency < BASE-2 ? '❄️' : '➖';
+  }
+  return KEYS.map(c=>({ color:c, ...stats[c] })).sort((a,b)=>b.prob - a.prob);
+}
+
+/* ---- RENDER ODDS ---- */
+function analyze(){
+  const ranked = calculate(history, windowSize);
+  const N = Math.min(windowSize, history.length);
+  const top = ranked[0];
+
+  const tc = CMAP[top.color];
+  document.getElementById('topPick').innerHTML =
+    `<span style="color:${tc.hex}">${tc.emoji} ${tc.name}</span>`;
+
+  const dev = Math.abs(top.frequency - BASE);
+  let conf='Low', confColor='#FF3B3B';
+  if(N>=100 && dev>=5){ conf='High'; confColor='#00E676'; }
+  else if(N>=30 && dev>=2){ conf='Medium'; confColor='#FACC15'; }
+  const ce = document.getElementById('conf');
+  ce.textContent = conf;
+  ce.style.background = confColor+'22';
+  ce.style.color = confColor;
+
+  document.getElementById('explain').textContent = N===0
+    ? 'Record some rounds to see estimates.'
+    : `${tc.name} appeared ${top.appearances}× in last ${N} rounds ` +
+      `(${top.frequency.toFixed(1)}%, vs 16.67% baseline). ` +
+      (top.gap>0 ? `Last appeared ${top.gap} round(s) ago. ` : `Currently on a ${top.streak}-round streak. `) +
+      `Confidence: ${conf}.`;
+
+  document.getElementById('list').innerHTML = ranked.map(r=>{
+    const c = CMAP[r.color];
+    return `<div>
+      <div class="flex justify-between items-center mb-1 text-sm">
+        <span>${c.emoji} ${c.name} ${r.label}</span>
+        <span class="font-mono font-bold" style="color:${c.hex}">${r.prob}%</span>
+      </div>
+      <div class="bg-white/5 rounded-full overflow-hidden">
+        <div class="bar" style="width:${r.prob}%;background:${c.hex};box-shadow:0 0 10px ${c.hex}"></div>
+      </div>
+      <div class="text-[10px] text-white/40 mt-1">${r.appearances} hits • gap ${r.gap} • streak ${r.streak}</div>
+    </div>`;
+  }).join('');
+
+  document.getElementById('roundCount').textContent = history.length;
+  const mostFreq = ranked.reduce((a,b)=>b.frequency>a.frequency?b:a, ranked[0]);
+  const mfC = CMAP[mostFreq.color];
+  document.getElementById('mostFreq').innerHTML = history.length
+    ? `<span style="color:${mfC.hex}">${mfC.emoji} ${mfC.name}</span>` : '—';
+  const longest = ranked.reduce((a,b)=>b.gap>a.gap?b:a, ranked[0]);
+  const lgC = CMAP[longest.color];
+  document.getElementById('longestGap').innerHTML = history.length
+    ? `<span style="color:${lgC.hex}">${lgC.emoji} ${longest.gap}</span>` : '—';
+
+  document.getElementById('history').innerHTML = history.slice(-40).map(k=>{
+    const c = CMAP[k];
+    return `<div class="w-5 h-5 rounded-full" title="${c.name}"
+      style="background:${c.hex};box-shadow:0 0 6px ${c.hex}88"></div>`;
+  }).join('') || '<div class="text-xs text-white/40">No rounds recorded yet</div>';
+
+  // Update charts if on that tab
+  if(!document.getElementById('tab-charts').classList.contains('hidden')){
+    renderCharts();
+  }
+}
+
+/* ---- CHARTS ---- */
+function renderCharts(){
+  const ranked = calculate(history, windowSize);
+  const N = Math.min(windowSize, history.length);
+
+  // BAR — probability per color
+  if(charts.bar) charts.bar.destroy();
+  charts.bar = new Chart(document.getElementById('barChart'), {
+    type:'bar',
+    data:{
+      labels: ranked.map(r=>CMAP[r.color].name),
+      datasets:[{
+        label:'Probability %',
+        data: ranked.map(r=>r.prob),
+        backgroundColor: ranked.map(r=>CMAP[r.color].hex+'CC'),
+        borderColor: ranked.map(r=>CMAP[r.color].hex),
+        borderWidth:2, borderRadius:8,
+      }]
+    },
+    options:{
+      responsive:true,
+      plugins:{ legend:{display:false},
+        tooltip:{callbacks:{label:(c)=>c.parsed.y+'%'}} },
+      scales:{
+        y:{ beginAtZero:true, max:100, ticks:{color:'#9CA3AF', callback:v=>v+'%'}, grid:{color:'rgba(255,255,255,.05)'} },
+        x:{ ticks:{color:'#E5E7EB'}, grid:{display:false} }
+      }
+    }
+  });
+
+  // PIE — distribution in last N
+  const counts = {};
+  KEYS.forEach(k=>counts[k]=0);
+  history.slice(-N).forEach(k=>counts[k]++);
+  if(charts.pie) charts.pie.destroy();
+  charts.pie = new Chart(document.getElementById('pieChart'), {
+    type:'doughnut',
+    data:{
+      labels: KEYS.map(k=>CMAP[k].name),
+      datasets:[{
+        data: KEYS.map(k=>counts[k]),
+        backgroundColor: KEYS.map(k=>CMAP[k].hex),
+        borderColor:'#121826', borderWidth:3,
+      }]
+    },
+    options:{
+      responsive:true,
+      plugins:{
+        legend:{ position:'bottom', labels:{color:'#E5E7EB', padding:12, font:{size:11}} },
+        tooltip:{callbacks:{label:(c)=>`${c.label}: ${c.parsed}`}}
+      }
+    }
+  });
+
+  // LINE — last 30 rounds trend (cumulative count per color)
+  const recent = history.slice(-30);
+  const labels = recent.map((_,i)=>'#'+(i+1));
+  const datasets = KEYS.map(k=>{
+    let cum=0;
+    return {
+      label: CMAP[k].name,
+      data: recent.map(r => r===k ? ++cum : (cum=cum, cum)),
+      borderColor: CMAP[k].hex,
+      backgroundColor: CMAP[k].hex+'33',
+      tension:.3, pointRadius:0, borderWidth:2,
+    };
+  });
+  if(charts.line) charts.line.destroy();
+  charts.line = new Chart(document.getElementById('lineChart'), {
+    type:'line',
+    data:{ labels, datasets },
+    options:{
+      responsive:true,
+      plugins:{
+        legend:{ position:'bottom', labels:{color:'#E5E7EB', padding:8, font:{size:10}, boxWidth:12} },
+        tooltip:{mode:'index', intersect:false}
+      },
+      scales:{
+        y:{ beginAtZero:true, ticks:{color:'#9CA3AF'}, grid:{color:'rgba(255,255,255,.05)'} },
+        x:{ ticks:{color:'#9CA3AF', maxTicksLimit:8}, grid:{display:false} }
+      },
+      interaction:{mode:'nearest', intersect:false}
+    }
+  });
+}
+
+/* ---- PWA INSTALL ---- */
+let deferredPrompt = null;
+window.addEventListener('beforeinstallprompt', (e)=>{
+  e.preventDefault();
+  deferredPrompt = e;
+  document.getElementById('installBtn').classList.remove('hidden');
+});
+function installApp(){
+  if(!deferredPrompt){ alert('To install: open browser menu → "Add to Home screen"'); return; }
+  deferredPrompt.prompt();
+  deferredPrompt.userChoice.then(()=>{ deferredPrompt=null;
+    document.getElementById('installBtn').classList.add('hidden'); });
+}
+
+/* ---- REGISTER SERVICE WORKER ---- */
+if('serviceWorker' in navigator){
+  window.addEventListener('load', ()=>{
+    navigator.serviceWorker.register('sw.js').catch(()=>{});
+  });
+}
+
+/* ---- BOOT ---- */
+buildGrid();
+analyze();
+</script>
+</body>
+</html>
